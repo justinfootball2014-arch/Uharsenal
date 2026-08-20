@@ -1,0 +1,579 @@
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+
+-- ==================== RAYFIELD UI ====================
+local success, Rayfield = pcall(function()
+    return loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+end)
+if not success or not Rayfield then
+    success, Rayfield = pcall(function()
+        return loadstring(game:HttpGet('https://raw.githubusercontent.com/SiriusSoftwareLtd/Rayfield/main/source'))()
+    end)
+end
+if not Rayfield then return warn("Rayfield failed to load") end
+
+local Window = Rayfield:CreateWindow({
+    Name = "Arsenal Rarest [v14.0 - Death Lock]",
+    LoadingTitle = "Dev + Rare Skins",
+    LoadingSubtitle = "Full Replication | Kill Effects + Announcers",
+    ConfigurationSaving = {
+        Enabled = true,
+        FolderName = "SkinConfig",
+        FileName = "Rarest_v14_0"
+    },
+    Discord = { Enabled = false },
+    KeySystem = false
+})
+
+local Tab = Window:CreateTab("Main", 4483362458)
+
+-- ==================== LISTS ====================
+local characterSkins = {"Default", "Admin", "Ghost of Developing", "Gaster", "Dio", "Beelzebub", "Phantina", "Ghastelle", "Buildingzzzzzz", "Horseman", "Viking", "Gladiator", "Crew Mate", "Newsboy", "Newsgirl", "Veteran", "Big Hoss", "Big BUX", "Big TIX", "Holiday Pilot", "Ichigo Pilot", "Ikuno Pilot", "Ronaldinho Soccer", "Desperado", "Communicator", "Broadcaster", "Trainer", "Trooper", "Holiday Scarecrow", "Mini Gunner", "Long Neck Mobster", "Noodle Man", "Super Bee", "John", "Sans", "Froggy", "Vampire", "Smiles", "Dealer", "Segg with Drip", "Myboe", "Enraged Myboe", "Slaughter Delinquent", "Brute", "Summer Woods", "Hallowed Scarecrow", "Farmer Scarecrow", "Festive Ghastelle", "Seeker of Hearts", "Mania", "Smug Zam", "Castlers", "Weeb Delinquent", "Boomer Delinquent", "Delinquent with No Brim", "Dead Delinquent", "Shark", "Hollow Hunter", "Uncle Sam", "Alien", "Hope", "Phoenix", "Fanboy", "Poke", "Anna", "Suspicious Stranger", "King", "Queen", "Seg", "Bernard", "Legacy Myboe", "Segg", "Goku With Drip", "Yeplash", "Crewmate", "Among Us", "Funny Guy", "Nonexisty", "Killbrick", "Bachelor Joe", "Shard", "Monky With Drip", "Da Monky", "Funky Monkey", "Golden Poopoofart Amongus", "Verbalase", "DIO", "Kakyoin", "The Engineer", "Beret", "Mobster", "Soldier", "Woods", "Campbell"}
+
+local devKnives = {"Bone Karambit", "Gaster Blaster", "Smug Egg", "Da Melee", "Maw", "Neon Katana", "Ornate Reaper", "Purple Flame Knife", "Battle Axe", "Scythe", "Skele Scythe", "Candle Sword", "Skull Pal", "Can Mace", "Fasticuffs", "Very Long Bat", "Ban Hammer", "Hackula", "Golden Knife", "Void Blade", "Demon Slayer"}
+
+local weaponSkins = {"Default", "Showtime Crow", "Crimson", "Frostbeam", "FrostBurn", "Creator", "Crow", "Chemical", "Aura Pop", "Integrated", "Galaxy", "Void", "Neon", "Inferno", "Rainbow", "Matrix", "Phantom", "Bloodlust", "Ice Dragon", "Golden God"}
+
+local announcers = {"Default", "Xonae", "Bandites", "Flamingo", "Murderous Child"}
+local killEffects = {"Default", "Portal", "Explosion", "Lightning", "Confetti", "Blood", "Hearts", "Fireworks", "Smoke", "Sparks"}
+
+local currentBodySkin = "Default"
+local currentKnife = "Bone Karambit"
+local currentWeaponSkin = "Default"
+local currentAnnouncer = "Default"
+local currentKillEffect = "Portal"
+
+-- ==================== SKIN STATE SNAPSHOT ====================
+local lastConfirmedSkin = {
+    body       = "Default",
+    knife      = "Bone Karambit",
+    weapon     = "Default",
+    announcer  = "Default",
+    killEffect = "Portal"
+}
+
+local function SnapshotCurrentSkins()
+    lastConfirmedSkin.body       = currentBodySkin
+    lastConfirmedSkin.knife      = currentKnife
+    lastConfirmedSkin.weapon     = currentWeaponSkin
+    lastConfirmedSkin.announcer  = currentAnnouncer
+    lastConfirmedSkin.killEffect = currentKillEffect
+end
+
+local function RestoreFromSnapshot()
+    currentBodySkin   = lastConfirmedSkin.body
+    currentKnife      = lastConfirmedSkin.knife
+    currentWeaponSkin = lastConfirmedSkin.weapon
+    currentAnnouncer  = lastConfirmedSkin.announcer
+    currentKillEffect = lastConfirmedSkin.killEffect
+end
+
+-- ==================== FAKE INVENTORY + REPLICATION ====================
+local function UpdateLocalState(name, value)
+    local data = LocalPlayer:FindFirstChild("Data") or Instance.new("Folder", LocalPlayer)
+    data.Name = "Data"
+    local val = data:FindFirstChild(name) or Instance.new("StringValue", data)
+    val.Name = name
+    val.Value = tostring(value)
+end
+
+local function ForceFakeInventory()
+    UpdateLocalState("Skin",       currentBodySkin)
+    UpdateLocalState("Melee",      currentKnife)
+    UpdateLocalState("WeaponSkin", currentWeaponSkin)
+    UpdateLocalState("Announcer",  currentAnnouncer)
+    UpdateLocalState("KillEffect", currentKillEffect)
+end
+
+-- ==================== MODEL HELPERS ====================
+local function GetModel(name, folders)
+    if name == "Default" or not name then return nil end
+    local variants = {name, name:gsub(" ", ""), name:gsub("%s+", "")}
+    for _, f in ipairs(folders) do
+        local folder = ReplicatedStorage:FindFirstChild(f) or ReplicatedStorage
+        for _, v in ipairs(variants) do
+            local m = folder:FindFirstChild(v) or folder:FindFirstChild(v:lower())
+            if m then return m end
+        end
+    end
+    return nil
+end
+
+local function ApplyDevSkin(char)
+    if not char or currentBodySkin == "Default" then return end
+    local source = GetModel(currentBodySkin, {"Skins", "CharacterSkins"})
+    if not source then return end
+
+    pcall(function()
+        for _, class in {"Shirt", "Pants"} do
+            local src = source:FindFirstChildOfClass(class)
+            if src then
+                local tgt = char:FindFirstChildOfClass(class) or Instance.new(class, char)
+                tgt[class .. "Template"] = src[class .. "Template"]
+            end
+        end
+
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") or part:IsA("MeshPart") then
+                local srcPart = source:FindFirstChild(part.Name)
+                    or source:FindFirstChild(part.Name:gsub("Left",""):gsub("Right",""):gsub("^L",""):gsub("^R",""))
+                if srcPart then
+                    part.Color        = srcPart.Color
+                    part.Material     = srcPart.Material
+                    part.Transparency = srcPart.Transparency
+                    if srcPart:IsA("MeshPart") and srcPart.MeshId and srcPart.MeshId ~= "" then
+                        pcall(function() part.MeshId = srcPart.MeshId end)
+                    end
+                end
+            end
+        end
+
+        local head = char:FindFirstChild("Head")
+        if head and source:FindFirstChild("Head") then
+            for _, decal in ipairs(source.Head:GetChildren()) do
+                if decal:IsA("Decal") then
+                    local t = head:FindFirstChild(decal.Name) or decal:Clone()
+                    t.Parent  = head
+                    t.Texture = decal.Texture
+                end
+            end
+        end
+
+        for _, obj in ipairs(source:GetChildren()) do
+            if (obj:IsA("Accessory") or obj:IsA("Hat")) and not char:FindFirstChild(obj.Name) then
+                obj:Clone().Parent = char
+            end
+        end
+    end)
+end
+
+-- ==================== MELEE RENDER ====================
+local function RenderMelee(tool)
+    if not tool or tool.Name ~= "Melee" or not tool.Parent then return end
+    local source = GetModel(currentKnife, {"Weapons", "Melee"})
+    if not source then return end
+
+    local handle = tool:FindFirstChild("Handle")
+    if not handle then return end
+
+    pcall(function()
+        -- Clean non-essential children
+        for _, child in ipairs(tool:GetChildren()) do
+            if child ~= handle
+                and not child:IsA("Script")
+                and not child:IsA("LocalScript")
+                and not child:IsA("Animation")
+                and not child:IsA("AnimationController")
+                and not child:IsA("StringValue")
+            then
+                child:Destroy()
+            end
+        end
+
+        -- Rebuild mesh parts
+        for _, child in ipairs(source:GetChildren()) do
+            if child.Name ~= "Handle" and (child:IsA("BasePart") or child:IsA("MeshPart")) then
+                local clone = child:Clone()
+                clone.Parent = tool
+
+                for _, w in ipairs(clone:GetChildren()) do
+                    if w:IsA("Weld") or w:IsA("Motor6D") or w:IsA("WeldConstraint") then
+                        w:Destroy()
+                    end
+                end
+
+                local motor = Instance.new("Motor6D")
+                motor.Name  = "SkinMotor_" .. child.Name
+                motor.Part0 = handle
+                motor.Part1 = clone
+                motor.C0    = handle.CFrame:ToObjectSpace(child.CFrame)
+                motor.C1    = CFrame.new()
+                motor.Parent = clone
+            end
+        end
+
+        -- Override handle appearance
+        local srcHandle = source:FindFirstChild("Handle")
+        if srcHandle then
+            handle.Color        = srcHandle.Color
+            handle.Material     = srcHandle.Material
+            handle.Transparency = srcHandle.Transparency
+            if srcHandle:IsA("MeshPart") and srcHandle.MeshId ~= "" then
+                pcall(function() handle.MeshId = srcHandle.MeshId end)
+            elseif srcHandle:IsA("SpecialMesh") then
+                local existing = handle:FindFirstChildOfClass("SpecialMesh") or Instance.new("SpecialMesh", handle)
+                existing.MeshId    = srcHandle.MeshId
+                existing.TextureId = srcHandle.TextureId
+                existing.Scale     = srcHandle.Scale
+            end
+        end
+        handle.Transparency = 0
+    end)
+end
+
+-- ==================== WEAPON SKIN ====================
+local function ApplyWeaponSkin(tool)
+    if not tool or currentWeaponSkin == "Default" then return end
+    local source = GetModel(currentWeaponSkin, {"WeaponSkins", "Skins", "Weapons"})
+    if not source then return end
+
+    pcall(function()
+        for _, part in ipairs(tool:GetDescendants()) do
+            if part:IsA("BasePart") or part:IsA("MeshPart") then
+                local srcPart = source:FindFirstChild(part.Name)
+                    or source:FindFirstChild(part.Name:gsub("%d+$", ""))
+                if srcPart then
+                    part.Color        = srcPart.Color
+                    part.Material     = srcPart.Material
+                    part.Transparency = srcPart.Transparency
+                    if srcPart:IsA("MeshPart") and srcPart.MeshId and srcPart.MeshId ~= "" then
+                        pcall(function() part.MeshId = srcPart.MeshId end)
+                    end
+                end
+            end
+        end
+    end)
+end
+
+-- ==================== KILL EFFECT ====================
+local function spawnKillEffect(victimChar)
+    if currentKillEffect == "Default" or not victimChar then return end
+    local effectModel = GetModel(currentKillEffect, {"Effects", "KillEffects"})
+    if not effectModel then return end
+
+    local root = victimChar:FindFirstChild("HumanoidRootPart") or victimChar:FindFirstChild("Head")
+    if root then
+        local clone = effectModel:Clone()
+        clone.Parent = Workspace
+        pcall(function() clone:PivotTo(root.CFrame) end)
+
+        for _, v in ipairs(clone:GetDescendants()) do
+            if v:IsA("ParticleEmitter") or v:IsA("Beam") then
+                v.Enabled = true
+            end
+        end
+
+        task.delay(3, function()
+            if clone and clone.Parent then clone:Destroy() end
+        end)
+    end
+end
+
+-- ==================== FORCE ALL ====================
+local function ForceAll()
+    pcall(ForceFakeInventory)
+
+    local char = LocalPlayer.Character
+    if not char or not char.Parent then return end
+
+    pcall(ApplyDevSkin, char)
+
+    for _, tool in ipairs(char:GetChildren()) do
+        if tool:IsA("Tool") then
+            if tool.Name == "Melee" then
+                pcall(RenderMelee, tool)
+            else
+                pcall(ApplyWeaponSkin, tool)
+            end
+        end
+    end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        pcall(function() hum:BuildRigFromAttachments() end)
+    end
+end
+
+local function ForceBurst(times, delay)
+    times = times or 12
+    delay = delay or 0.08
+    task.spawn(function()
+        for _ = 1, times do
+            ForceAll()
+            task.wait(delay)
+        end
+    end)
+end
+
+-- ==================== EMOTE INTERCEPT ====================
+local function HookEmoteAnims(char)
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    local animator = hum:FindFirstChildOfClass("Animator") or hum:WaitForChild("Animator", 5)
+    if not animator then return end
+
+    animator.AnimationPlayed:Connect(function(track)
+        task.spawn(ForceAll)
+
+        track.KeyframeReached:Connect(function()
+            task.spawn(ForceAll)
+        end)
+
+        track.Stopped:Connect(function()
+            task.spawn(ForceAll)
+            task.delay(0.15, ForceAll)
+        end)
+    end)
+end
+
+-- ==================== CHARACTER MONITORING ====================
+local function OnCharacterAdded(char)
+    Character = char
+    RestoreFromSnapshot()
+
+    char:WaitForChild("Humanoid", 10)
+    task.wait(0.1)
+
+    ForceAll()
+    task.delay(0.3, ForceAll)
+    task.delay(0.8, ForceAll)
+    task.delay(1.6, ForceAll)
+
+    HookEmoteAnims(char)
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.Died:Connect(function()
+            SnapshotCurrentSkins()
+            ForceAll()
+            ForceBurst(40, 0.1)
+        end)
+
+        hum.StateChanged:Connect(function(_, new)
+            if new == Enum.HumanoidStateType.Dead then
+                SnapshotCurrentSkins()
+                ForceAll()
+                ForceBurst(30, 0.1)
+            end
+        end)
+    end
+
+    char.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") then
+            task.wait(0.05)
+            if child.Name == "Melee" then
+                RenderMelee(child)
+
+                child.DescendantAdded:Connect(function(desc)
+                    if desc:IsA("BasePart") or desc:IsA("MeshPart") then
+                        task.defer(function() RenderMelee(child) end)
+                    end
+                end)
+
+                child.DescendantRemoving:Connect(function(desc)
+                    if desc:IsA("BasePart") or desc:IsA("MeshPart") then
+                        task.defer(function() RenderMelee(child) end)
+                    end
+                end)
+            else
+                ApplyWeaponSkin(child)
+            end
+            task.delay(0.1, ForceAll)
+        end
+    end)
+
+    char.DescendantAdded:Connect(function(desc)
+        if desc:IsA("BasePart") or desc:IsA("MeshPart") then
+            task.defer(ForceAll)
+        end
+    end)
+end
+
+local function setupKillListener()
+    Workspace.DescendantAdded:Connect(function(desc)
+        if desc:IsA("Humanoid") and desc.Parent ~= LocalPlayer.Character then
+            desc.Died:Connect(function()
+                spawnKillEffect(desc.Parent)
+            end)
+        end
+    end)
+end
+
+-- ==================== PERSISTENCE LOOPS ====================
+LocalPlayer.CharacterAdded:Connect(OnCharacterAdded)
+if LocalPlayer.Character then OnCharacterAdded(LocalPlayer.Character) end
+
+setupKillListener()
+
+RunService.RenderStepped:Connect(function()
+    pcall(ForceAll)
+end)
+
+RunService.Heartbeat:Connect(function()
+    pcall(ForceAll)
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(0.35)
+        pcall(ForceFakeInventory)
+        pcall(ForceAll)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(15 + math.random(1, 10))
+        pcall(function()
+            local char = LocalPlayer.Character
+            if char then
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    hum.JumpPower = hum.JumpPower
+                end
+            end
+        end)
+    end
+end)
+
+-- ==================== UI ====================
+local function parse(o)
+    if type(o) == "table" then
+        return o[1] or o
+    end
+    return o
+end
+
+local function SetAndSave(varName, value, force)
+    value = tostring(value or "")
+
+    if varName == "Body" then
+        currentBodySkin = value
+    elseif varName == "Knife" then
+        currentKnife = value
+    elseif varName == "Weapon" then
+        currentWeaponSkin = value
+    elseif varName == "Announcer" then
+        currentAnnouncer = value
+    elseif varName == "KillEffect" then
+        currentKillEffect = value
+    end
+
+    SnapshotCurrentSkins()
+
+    if force ~= false then
+        pcall(ForceAll)
+        ForceBurst(6, 0.05)
+    end
+
+    pcall(function() Rayfield:SaveConfiguration() end)
+end
+
+-- Dropdowns now have unique Flags + safe callbacks
+Tab:CreateDropdown({
+    Name = "Body Skin",
+    Options = characterSkins,
+    CurrentOption = {currentBodySkin},
+    MultipleOptions = false,
+    Flag = "BodySkin",
+    Callback = function(o)
+        pcall(function()
+            SetAndSave("Body", parse(o))
+        end)
+    end
+})
+
+Tab:CreateSection("Weapons")
+
+Tab:CreateDropdown({
+    Name = "Melee",
+    Options = devKnives,
+    CurrentOption = {currentKnife},
+    MultipleOptions = false,
+    Flag = "MeleeSkin",
+    Callback = function(o)
+        pcall(function()
+            SetAndSave("Knife", parse(o))
+        end)
+    end
+})
+
+Tab:CreateDropdown({
+    Name = "Gun Skin",
+    Options = weaponSkins,
+    CurrentOption = {currentWeaponSkin},
+    MultipleOptions = false,
+    Flag = "GunSkin",
+    Callback = function(o)
+        pcall(function()
+            SetAndSave("Weapon", parse(o))
+        end)
+    end
+})
+
+Tab:CreateSection("Other")
+
+Tab:CreateDropdown({
+    Name = "Announcer",
+    Options = announcers,
+    CurrentOption = {currentAnnouncer},
+    MultipleOptions = false,
+    Flag = "Announcer",
+    Callback = function(o)
+        pcall(function()
+            SetAndSave("Announcer", parse(o), false)
+        end)
+    end
+})
+
+Tab:CreateDropdown({
+    Name = "Kill Effect",
+    Options = killEffects,
+    CurrentOption = {currentKillEffect},
+    MultipleOptions = false,
+    Flag = "KillEffect",
+    Callback = function(o)
+        pcall(function()
+            SetAndSave("KillEffect", parse(o), false)
+        end)
+    end
+})
+
+Tab:CreateButton({
+    Name = "Force Re-Apply All",
+    Callback = function()
+        pcall(ForceAll)
+        ForceBurst(8, 0.06)
+    end
+})
+
+Tab:CreateSection("Config")
+
+Tab:CreateButton({
+    Name = "Save Config Now",
+    Callback = function()
+        pcall(function()
+            Rayfield:SaveConfiguration()
+            Rayfield:Notify({ Title = "Config", Content = "Saved successfully!", Duration = 3 })
+        end)
+    end
+})
+
+Tab:CreateButton({
+    Name = "Load Config",
+    Callback = function()
+        pcall(function()
+            Rayfield:LoadConfiguration()
+            task.wait(0.15)
+            RestoreFromSnapshot()
+            ForceAll()
+            Rayfield:Notify({ Title = "Config", Content = "Loaded + Applied!", Duration = 3 })
+        end)
+    end
+})
+
+-- ==================== AUTO LOAD ON START ====================
+task.spawn(function()
+    task.wait(0.6)
+    pcall(function() Rayfield:LoadConfiguration() end)
+    task.wait(0.25)
+    SnapshotCurrentSkins()
+    ForceAll()
+    ForceBurst(10, 0.07)
+end)
